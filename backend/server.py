@@ -60,10 +60,14 @@ class ContentGenerationRequest(BaseModel):
 class ContentGenerationResponse(BaseModel):
     content: str
 
-class CoverGenerationRequest(BaseModel):
-    title: str
-    subtitle: str
-    custom_prompt: str = ""
+class ContentExpansionRequest(BaseModel):
+    content: str
+    operation: str = "expand"  # expand, rephrase, improve
+
+class ContentExpansionResponse(BaseModel):
+    content: str
+    original_length: int
+    new_length: int
 
 class CoverGenerationResponse(BaseModel):
     image_base64: str
