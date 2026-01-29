@@ -6,6 +6,7 @@ import Signup from './pages/Signup';
 import Dashboard from './pages/Dashboard';
 import CreateEbook from './pages/CreateEbook';
 import ProjectView from './pages/ProjectView';
+import DemoMode from './pages/DemoMode';
 import './App.css';
 
 // Protected Route Component
@@ -26,6 +27,7 @@ const ProtectedRoute = ({ children }) => {
 function AppRoutes() {
   return (
     <Routes>
+      <Route path="/demo" element={<DemoMode />} />
       <Route path="/login" element={<Login />} />
       <Route path="/signup" element={<Signup />} />
       <Route 
@@ -52,7 +54,7 @@ function AppRoutes() {
           </ProtectedRoute>
         } 
       />
-      <Route path="/" element={<Navigate to="/dashboard" />} />
+      <Route path="/" element={<Navigate to="/demo" />} />
     </Routes>
   );
 }
