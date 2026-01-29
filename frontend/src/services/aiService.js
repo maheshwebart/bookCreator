@@ -58,6 +58,20 @@ export const aiService = {
     }
   },
 
+  // Expand, rephrase, or improve content
+  expandContent: async (content, operation = 'expand') => {
+    try {
+      const response = await axios.post(`${API}/expand-content`, {
+        content,
+        operation // expand, rephrase, improve
+      });
+      return response.data;
+    } catch (error) {
+      console.error('Error expanding content:', error);
+      throw error;
+    }
+  },
+
   // Generate cover image
   generateCover: async (title, subtitle, customPrompt = '') => {
     try {
@@ -72,6 +86,22 @@ export const aiService = {
       };
     } catch (error) {
       console.error('Error generating cover:', error);
+      throw error;
+    }
+  },
+
+  // Generate multiple cover variations
+  generateCoverVariations: async (title, subtitle, numVariations = 3, stylePrompts = []) => {
+    try {
+      const response = await axios.post(`${API}/generate-cover-variations`, {
+        title,
+        subtitle,
+        num_variations: numVariations,
+        style_prompts: stylePrompts
+      });
+      return response.data.variations;
+    } catch (error) {
+      console.error('Error generating cover variations:', error);
       throw error;
     }
   }
