@@ -81,7 +81,7 @@ async def generate_topic_variations(request: TopicGenerationRequest):
             session_id=f"topic-gen-{request.topic[:20]}",
             system_message="You are an expert book consultant helping authors refine their book topics."
         )
-        chat.with_model("gemini", "gemini-5.2-pro-v2024").with_params()
+        chat.with_model("gemini", "gemini-2.0-flash-exp").with_params()
         
         prompt = f"""Given the broad topic: "{request.topic}"
 
@@ -134,7 +134,7 @@ async def generate_chapter_headlines(request: HeadlineGenerationRequest):
             session_id=f"headlines-{request.topic[:20]}",
             system_message="You are an expert book structuring consultant."
         )
-        chat.with_model("gemini", "gemini-5.2-pro-v2024").with_params()
+        chat.with_model("gemini", "gemini-2.0-flash-exp").with_params()
         
         prompt = f"""Create a detailed table of contents for an ebook on: "{request.topic}"
 
@@ -183,7 +183,7 @@ async def generate_chapter_toc(request: TOCGenerationRequest):
             session_id=f"toc-{request.chapter_title[:20]}",
             system_message="You are an expert content structuring consultant."
         )
-        chat.with_model("gemini", "gemini-5.2-pro-v2024").with_params()
+        chat.with_model("gemini", "gemini-2.0-flash-exp").with_params()
         
         prompt = f"""For the ebook topic "{request.topic}", create subsections for the chapter titled: "{request.chapter_title}"
 
@@ -226,7 +226,7 @@ async def generate_chapter_content(request: ContentGenerationRequest):
             session_id=f"content-{request.chapter_title[:20]}",
             system_message="You are an expert ebook author creating high-quality, engaging content."
         )
-        chat.with_model("gemini", "gemini-5.2-pro-v2024").with_params()
+        chat.with_model("gemini", "gemini-2.0-flash-exp").with_params()
         
         subsections_text = '\n'.join([f"- {sub}" for sub in request.subsections])
         
