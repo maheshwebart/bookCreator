@@ -111,41 +111,11 @@ const ProjectView = () => {
     }
   };
 
-  const handleExportEPUB = () => {
+  const handleExportEPUB = async () => {
     if (!project) return;
     
     try {
-      // Create a simple EPUB-like structure (simplified for demo)
-      let content = `<?xml version="1.0" encoding="UTF-8"?>\n`;
-      content += `<!DOCTYPE html>\n`;
-      content += `<html xmlns="http://www.w3.org/1999/xhtml">\n`;
-      content += `<head>\n`;
-      content += `  <title>${project.selectedTopic}</title>\n`;
-      content += `  <meta charset="UTF-8" />\n`;
-      content += `</head>\n`;
-      content += `<body>\n`;
-      content += `  <h1>${project.selectedTopic}</h1>\n`;
-      
-      // Add chapters
-      project.chapters.forEach((chapter, index) => {
-        content += `  <h2>Chapter ${index + 1}: ${chapter.title}</h2>\n`;
-        content += `  <div>${chapter.content.replace(/\n/g, '<br/>')}</div>\n`;
-      });
-      
-      content += `</body>\n`;
-      content += `</html>`;
-      
-      // Create and download file
-      const blob = new Blob([content], { type: 'application/epub+zip' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `${project.selectedTopic.replace(/[^a-z0-9]/gi, '_').toLowerCase()}.epub`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-      
+      await generateEPUB(project);
       setSuccess('EPUB exported successfully!');
     } catch (err) {
       setError('Failed to export EPUB');
@@ -157,48 +127,7 @@ const ProjectView = () => {
     if (!project) return;
     
     try {
-      // Create a printable HTML version
-      let content = `<!DOCTYPE html>\n`;
-      content += `<html>\n`;
-      content += `<head>\n`;
-      content += `  <meta charset="UTF-8">\n`;
-      content += `  <title>${project.selectedTopic}</title>\n`;
-      content += `  <style>\n`;
-      content += `    body { font-family: Georgia, serif; line-height: 1.6; max-width: 6in; margin: 0 auto; padding: 1in; }\n`;
-      content += `    h1 { page-break-before: always; text-align: center; margin-top: 2in; }\n`;
-      content += `    h2 { page-break-before: always; margin-top: 1in; }\n`;
-      content += `    p { text-align: justify; margin: 1em 0; }\n`;
-      content += `    @page { size: 6in 9in; margin: 0.75in; }\n`;
-      content += `  </style>\n`;
-      content += `</head>\n`;
-      content += `<body>\n`;
-      content += `  <h1>${project.selectedTopic}</h1>\n`;
-      
-      // Add chapters
-      project.chapters.forEach((chapter, index) => {
-        content += `  <h2>Chapter ${index + 1}<br/>${chapter.title}</h2>\n`;
-        const paragraphs = chapter.content.split('\n\n');
-        paragraphs.forEach(para => {
-          if (para.trim()) {
-            content += `  <p>${para.trim()}</p>\n`;
-          }
-        });
-      });
-      
-      content += `</body>\n`;
-      content += `</html>`;
-      
-      // Create and download file
-      const blob = new Blob([content], { type: 'text/html' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `${project.selectedTopic.replace(/[^a-z0-9]/gi, '_').toLowerCase()}_manuscript.html`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-      
+      generatePDF(project);
       setSuccess('Manuscript HTML exported! Open in browser and print to PDF.');
     } catch (err) {
       setError('Failed to export manuscript');
