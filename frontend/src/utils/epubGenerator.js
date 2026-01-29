@@ -1,5 +1,8 @@
-import JSZip from 'jszip';
-import { saveAs } from 'file-saver';
+import { generateEPUB as generateKDPEpub, generatePrintHTML, generateCoverSpecs } from '../utils/kdpExport';
+
+export const generateEPUB = generateKDPEpub;
+export const generatePDF = generatePrintHTML;
+export { generateCoverSpecs };
 
 export const generateEPUB = async (project) => {
   const zip = new JSZip();
