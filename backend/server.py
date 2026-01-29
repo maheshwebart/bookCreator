@@ -279,6 +279,130 @@ Write the chapter content now:"""
 
 @api_router.post("/generate-cover", response_model=CoverGenerationResponse)
 async def generate_cover_image(request: CoverGenerationRequest):
+
+
+@api_router.post("/expand-content", response_model=ContentExpansionResponse)
+async def expand_or_rephrase_content(request: ContentExpansionRequest):
+    """Expand, rephrase, or improve user-provided content"""
+    try:
+        chat = LlmChat(
+            api_key=EMERGENT_LLM_KEY,
+            session_id=f"expand-{request.operation}",
+            system_message="You are an expert editor helping authors improve their writing."
+        )
+        chat.with_model("openai", "gpt-4o-mini").with_params()
+        
+        prompts = {
+            "expand": f"""Expand the following content while maintaining its core message and style.
+Make it more detailed, add examples, and elaborate on key points.
+Aim to roughly double the length while keeping it engaging.
+
+Original content:
+{request.content}
+
+Expanded version:""",
+            
+            "rephrase": f"""Rephrase the following content to improve clarity and flow.
+Keep the same meaning and length, but make it more engaging and professional.
+Fix any awkward phrasing while maintaining the author's voice.
+
+Original content:
+{request.content}
+
+Rephrased version:""",
+            
+            "improve": f"""Improve the following content by:
+- Enhancing clarity and readability
+- Strengthening weak points
+- Adding relevant details where needed
+- Improving sentence structure and flow
+- Maintaining the author's voice
+
+Original content:
+{request.content}
+
+Improved version:"""
+        }
+        
+        prompt = prompts.get(request.operation, prompts["expand"])
+        msg = UserMessage(text=prompt)
+        response = await chat.send_message(msg)
+        
+        original_length = len(request.content.split())
+        new_length = len(response.strip().split())
+        
+        return ContentExpansionResponse(
+            content=response.strip(),
+            original_length=original_length,
+            new_length=new_length
+        )
+        
+    except Exception as e:
+        logger.error(f"Error expanding content: {str(e)}")
+        raise HTTPException(500, f"Failed to expand content: {str(e)}")
+
+
+@api_router.post("/generate-cover-variations", response_model=CoverVariationsResponse)
+async def generate_cover_variations(request: CoverVariationsRequest):
+    """Generate multiple cover variations with different styles"""
+    try:
+        variations = []
+        
+        # Default style prompts if none provided
+        default_styles = [
+            "Modern minimalist design with bold typography",
+            "Professional business style with clean lines",
+            "Creative artistic design with vibrant colors"
+        ]
+        
+        style_prompts = request.style_prompts if request.style_prompts else default_styles[:request.num_variations]
+        
+        for idx, style in enumerate(style_prompts[:request.num_variations]):
+            chat = LlmChat(
+                api_key=EMERGENT_LLM_KEY,
+                session_id=f"cover-var-{idx}",
+                system_message="You are an expert book cover designer."
+            )
+            chat.with_model("gemini", "gemini-3-pro-image-preview").with_params(modalities=["image", "text"])
+            
+            prompt = f"""Create a professional, eye-catching ebook cover image with text overlay.
+
+Title: {request.title}
+Subtitle: {request.subtitle}
+
+Style: {style}
+
+Design requirements:
+- Professional and modern design
+- Suitable for KDP ebook cover
+- Eye-catching and marketable
+- Clear focal point
+- High contrast for thumbnail readability
+- Include the title "{request.title}" prominently
+- Include the subtitle "{request.subtitle}" if provided
+- Use readable, professional fonts
+- Ensure text is clearly visible against the background"""
+            
+            msg = UserMessage(text=prompt)
+            text_response, images = await chat.send_message_multimodal_response(msg)
+            
+            if images and len(images) > 0:
+                variations.append({
+                    "style": style,
+                    "image_base64": images[0]['data'],
+                    "mime_type": images[0].get('mime_type', 'image/jpeg'),
+                    "variation_number": idx + 1
+                })
+        
+        if not variations:
+            raise HTTPException(500, "No cover variations generated")
+        
+        return CoverVariationsResponse(variations=variations)
+        
+    except Exception as e:
+        logger.error(f"Error generating cover variations: {str(e)}")
+        raise HTTPException(500, f"Failed to generate cover variations: {str(e)}")
+
     """Generate cover image using Nano Banana (Gemini image generation)"""
     try:
         chat = LlmChat(
