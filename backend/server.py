@@ -279,6 +279,52 @@ Write the chapter content now:"""
 
 @api_router.post("/generate-cover", response_model=CoverGenerationResponse)
 async def generate_cover_image(request: CoverGenerationRequest):
+    """Generate cover image using Nano Banana (Gemini image generation)"""
+    try:
+        chat = LlmChat(
+            api_key=EMERGENT_LLM_KEY,
+            session_id=f"cover-{request.title[:20]}",
+            system_message="You are an expert book cover designer."
+        )
+        chat.with_model("gemini", "gemini-3-pro-image-preview").with_params(modalities=["image", "text"])
+        
+        # Build the prompt
+        base_prompt = f"""Create a professional, eye-catching ebook cover image with text overlay.
+
+Title: {request.title}
+Subtitle: {request.subtitle}
+
+Design requirements:
+- Professional and modern design
+- Suitable for KDP ebook cover
+- Eye-catching and marketable
+- Clear focal point
+- High contrast for thumbnail readability
+- Include the title "{request.title}" prominently at the top or center
+- Include the subtitle "{request.subtitle}" below the title if provided
+- Use readable, professional fonts
+- Ensure text is clearly visible against the background"""
+
+        if request.custom_prompt:
+            base_prompt += f"\n\nAdditional style guidance: {request.custom_prompt}"
+        
+        msg = UserMessage(text=base_prompt)
+        text_response, images = await chat.send_message_multimodal_response(msg)
+        
+        if not images or len(images) == 0:
+            raise HTTPException(500, "No image generated")
+        
+        # Return the first generated image
+        image_data = images[0]
+        
+        return CoverGenerationResponse(
+            image_base64=image_data['data'],
+            mime_type=image_data.get('mime_type', 'image/png')
+        )
+        
+    except Exception as e:
+        logger.error(f"Error generating cover: {str(e)}")
+        raise HTTPException(500, f"Failed to generate cover: {str(e)}")
 
 
 @api_router.post("/expand-content", response_model=ContentExpansionResponse)
