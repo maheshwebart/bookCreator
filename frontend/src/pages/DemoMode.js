@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { aiService } from '../services/aiService';
+import { generateEPUB } from '../utils/epubGenerator';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
@@ -183,40 +184,21 @@ const DemoMode = () => {
   };
 
   // Export EPUB
-  const handleExportEPUB = () => {
+  const handleExportEPUB = async () => {
     try {
-      let content = `<?xml version="1.0" encoding="UTF-8"?>\n`;
-      content += `<!DOCTYPE html>\n`;
-      content += `<html xmlns="http://www.w3.org/1999/xhtml">\n`;
-      content += `<head>\n`;
-      content += `  <title>${selectedTopic}</title>\n`;
-      content += `  <meta charset="UTF-8" />\n`;
-      content += `</head>\n`;
-      content += `<body>\n`;
-      content += `  <h1>${selectedTopic}</h1>\n`;
-      
-      chapters.forEach((chapter, index) => {
-        content += `  <h2>Chapter ${index + 1}: ${chapter.title}</h2>\n`;
-        content += `  <div>${chapter.content.replace(/\n/g, '<br/>')}</div>\n`;
-      });
-      
-      content += `</body>\n`;
-      content += `</html>`;
-      
-      const blob = new Blob([content], { type: 'application/epub+zip' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `${selectedTopic.replace(/[^a-z0-9]/gi, '_').toLowerCase()}.epub`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-      
+      setLoading(true);
+      const project = {
+        selectedTopic,
+        chapters,
+        coverData: { imageUrl: coverImage }
+      };
+      await generateEPUB(project);
       setStep(7);
+      setLoading(false);
     } catch (err) {
       setError('Failed to export EPUB');
       console.error(err);
+      setLoading(false);
     }
   };
 
