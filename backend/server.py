@@ -271,7 +271,7 @@ async def generate_cover_image(request: CoverGenerationRequest):
         chat.with_model("gemini", "gemini-3-pro-image-preview").with_params(modalities=["image", "text"])
         
         # Build the prompt
-        base_prompt = f"""Create a professional, eye-catching ebook cover image.
+        base_prompt = f"""Create a professional, eye-catching ebook cover image with text overlay.
 
 Title: {request.title}
 Subtitle: {request.subtitle}
@@ -282,7 +282,10 @@ Design requirements:
 - Eye-catching and marketable
 - Clear focal point
 - High contrast for thumbnail readability
-- No text in the image (text will be added separately)"""
+- Include the title "{request.title}" prominently at the top or center
+- Include the subtitle "{request.subtitle}" below the title if provided
+- Use readable, professional fonts
+- Ensure text is clearly visible against the background"""
 
         if request.custom_prompt:
             base_prompt += f"\n\nAdditional style guidance: {request.custom_prompt}"
