@@ -1,23 +1,17 @@
-from fastapi import FastAPI, APIRouter
+from fastapi import FastAPI, APIRouter, HTTPException
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
-from motor.motor_asyncio import AsyncIOMotorClient
 import os
 import logging
 from pathlib import Path
-from pydantic import BaseModel, Field, ConfigDict
+from pydantic import BaseModel
 from typing import List
-import uuid
-from datetime import datetime, timezone
-
+import asyncio
+import base64
+from emergentintegrations.llm.chat import LlmChat, UserMessage, ImageContent
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
-
-# MongoDB connection
-mongo_url = os.environ['MONGO_URL']
-client = AsyncIOMotorClient(mongo_url)
-db = client[os.environ['DB_NAME']]
 
 # Create the main app without a prefix
 app = FastAPI()
@@ -25,46 +19,298 @@ app = FastAPI()
 # Create a router with the /api prefix
 api_router = APIRouter(prefix="/api")
 
+# Get API key from environment
+EMERGENT_LLM_KEY = os.getenv("EMERGENT_LLM_KEY")
 
-# Define Models
-class StatusCheck(BaseModel):
-    model_config = ConfigDict(extra="ignore")  # Ignore MongoDB's _id field
-    
-    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
-    client_name: str
-    timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+# Configure logging
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+)
+logger = logging.getLogger(__name__)
 
-class StatusCheckCreate(BaseModel):
-    client_name: str
 
-# Add your routes to the router instead of directly to app
-@api_router.get("/")
-async def root():
-    return {"message": "Hello World"}
+# ===== Request/Response Models =====
 
-@api_router.post("/status", response_model=StatusCheck)
-async def create_status_check(input: StatusCheckCreate):
-    status_dict = input.model_dump()
-    status_obj = StatusCheck(**status_dict)
-    
-    # Convert to dict and serialize datetime to ISO string for MongoDB
-    doc = status_obj.model_dump()
-    doc['timestamp'] = doc['timestamp'].isoformat()
-    
-    _ = await db.status_checks.insert_one(doc)
-    return status_obj
+class TopicGenerationRequest(BaseModel):
+    topic: str
 
-@api_router.get("/status", response_model=List[StatusCheck])
-async def get_status_checks():
-    # Exclude MongoDB's _id field from the query results
-    status_checks = await db.status_checks.find({}, {"_id": 0}).to_list(1000)
-    
-    # Convert ISO string timestamps back to datetime objects
-    for check in status_checks:
-        if isinstance(check['timestamp'], str):
-            check['timestamp'] = datetime.fromisoformat(check['timestamp'])
-    
-    return status_checks
+class TopicGenerationResponse(BaseModel):
+    variations: List[str]
+
+class HeadlineGenerationRequest(BaseModel):
+    topic: str
+    num_chapters: int = 7
+
+class HeadlineGenerationResponse(BaseModel):
+    headlines: List[str]
+
+class TOCGenerationRequest(BaseModel):
+    topic: str
+    chapter_title: str
+
+class TOCGenerationResponse(BaseModel):
+    subsections: List[str]
+
+class ContentGenerationRequest(BaseModel):
+    topic: str
+    chapter_title: str
+    subsections: List[str]
+
+class ContentGenerationResponse(BaseModel):
+    content: str
+
+class CoverGenerationRequest(BaseModel):
+    title: str
+    subtitle: str
+    custom_prompt: str = ""
+
+class CoverGenerationResponse(BaseModel):
+    image_base64: str
+    mime_type: str
+
+
+# ===== AI Generation Endpoints =====
+
+@api_router.post("/generate-topics", response_model=TopicGenerationResponse)
+async def generate_topic_variations(request: TopicGenerationRequest):
+    """Generate 3-5 topic variations from a broad topic"""
+    try:
+        chat = LlmChat(
+            api_key=EMERGENT_LLM_KEY,
+            session_id=f"topic-gen-{request.topic[:20]}",
+            system_message="You are an expert book consultant helping authors refine their book topics."
+        )
+        chat.with_model("gemini", "gemini-5.2-pro-v2024").with_params()
+        
+        prompt = f"""Given the broad topic: "{request.topic}"
+
+Generate exactly 5 specific, focused book topic variations that would make excellent ebooks for KDP publishing.
+
+Each variation should:
+- Be specific and targeted to a clear audience
+- Be marketable and appealing
+- Have clear value proposition
+- Be different from each other
+
+Format: Return ONLY a numbered list, one topic per line, no additional text.
+
+Example format:
+1. First Topic Variation
+2. Second Topic Variation
+3. Third Topic Variation
+4. Fourth Topic Variation
+5. Fifth Topic Variation"""
+
+        msg = UserMessage(text=prompt)
+        response = await chat.send_message(msg)
+        
+        # Parse the response
+        variations = []
+        for line in response.strip().split('\n'):
+            line = line.strip()
+            if line and (line[0].isdigit() or line.startswith('-')):
+                # Remove numbering or bullet points
+                cleaned = line.lstrip('0123456789.-) ').strip()
+                if cleaned:
+                    variations.append(cleaned)
+        
+        if len(variations) < 3:
+            raise HTTPException(500, "Failed to generate sufficient topic variations")
+            
+        return TopicGenerationResponse(variations=variations[:5])
+        
+    except Exception as e:
+        logger.error(f"Error generating topics: {str(e)}")
+        raise HTTPException(500, f"Failed to generate topics: {str(e)}")
+
+
+@api_router.post("/generate-headlines", response_model=HeadlineGenerationResponse)
+async def generate_chapter_headlines(request: HeadlineGenerationRequest):
+    """Generate chapter headlines for the selected topic"""
+    try:
+        chat = LlmChat(
+            api_key=EMERGENT_LLM_KEY,
+            session_id=f"headlines-{request.topic[:20]}",
+            system_message="You are an expert book structuring consultant."
+        )
+        chat.with_model("gemini", "gemini-5.2-pro-v2024").with_params()
+        
+        prompt = f"""Create a detailed table of contents for an ebook on: "{request.topic}"
+
+Generate exactly {request.num_chapters} chapter titles that:
+- Follow a logical progression
+- Cover the topic comprehensively
+- Are engaging and descriptive
+- Work well for an ebook format
+
+Format: Return ONLY a numbered list of chapter titles, one per line, no additional text.
+
+Example format:
+1. First Chapter Title
+2. Second Chapter Title
+...
+{request.num_chapters}. Last Chapter Title"""
+
+        msg = UserMessage(text=prompt)
+        response = await chat.send_message(msg)
+        
+        # Parse the response
+        headlines = []
+        for line in response.strip().split('\n'):
+            line = line.strip()
+            if line and (line[0].isdigit() or line.startswith('-')):
+                cleaned = line.lstrip('0123456789.-) ').strip()
+                if cleaned:
+                    headlines.append(cleaned)
+        
+        if len(headlines) < request.num_chapters - 2:
+            raise HTTPException(500, "Failed to generate sufficient headlines")
+            
+        return HeadlineGenerationResponse(headlines=headlines[:request.num_chapters])
+        
+    except Exception as e:
+        logger.error(f"Error generating headlines: {str(e)}")
+        raise HTTPException(500, f"Failed to generate headlines: {str(e)}")
+
+
+@api_router.post("/generate-toc", response_model=TOCGenerationResponse)
+async def generate_chapter_toc(request: TOCGenerationRequest):
+    """Generate table of contents (subsections) for a specific chapter"""
+    try:
+        chat = LlmChat(
+            api_key=EMERGENT_LLM_KEY,
+            session_id=f"toc-{request.chapter_title[:20]}",
+            system_message="You are an expert content structuring consultant."
+        )
+        chat.with_model("gemini", "gemini-5.2-pro-v2024").with_params()
+        
+        prompt = f"""For the ebook topic "{request.topic}", create subsections for the chapter titled: "{request.chapter_title}"
+
+Generate 4-6 subsection titles that:
+- Break down the chapter into logical parts
+- Flow naturally from one to the next
+- Cover the chapter topic comprehensively
+- Are clear and descriptive
+
+Format: Return ONLY a numbered list of subsection titles, one per line, no additional text."""
+
+        msg = UserMessage(text=prompt)
+        response = await chat.send_message(msg)
+        
+        # Parse the response
+        subsections = []
+        for line in response.strip().split('\n'):
+            line = line.strip()
+            if line and (line[0].isdigit() or line.startswith('-')):
+                cleaned = line.lstrip('0123456789.-) ').strip()
+                if cleaned:
+                    subsections.append(cleaned)
+        
+        if len(subsections) < 3:
+            raise HTTPException(500, "Failed to generate sufficient subsections")
+            
+        return TOCGenerationResponse(subsections=subsections[:6])
+        
+    except Exception as e:
+        logger.error(f"Error generating TOC: {str(e)}")
+        raise HTTPException(500, f"Failed to generate TOC: {str(e)}")
+
+
+@api_router.post("/generate-content", response_model=ContentGenerationResponse)
+async def generate_chapter_content(request: ContentGenerationRequest):
+    """Generate full content for a chapter based on its subsections"""
+    try:
+        chat = LlmChat(
+            api_key=EMERGENT_LLM_KEY,
+            session_id=f"content-{request.chapter_title[:20]}",
+            system_message="You are an expert ebook author creating high-quality, engaging content."
+        )
+        chat.with_model("gemini", "gemini-5.2-pro-v2024").with_params()
+        
+        subsections_text = '\n'.join([f"- {sub}" for sub in request.subsections])
+        
+        prompt = f"""Write comprehensive content for an ebook chapter.
+
+Book Topic: "{request.topic}"
+Chapter Title: "{request.chapter_title}"
+
+Subsections to cover:
+{subsections_text}
+
+Requirements:
+- Write 800-1200 words of engaging, informative content
+- Cover each subsection thoroughly
+- Use clear, accessible language
+- Include practical examples or insights
+- Maintain a professional yet conversational tone
+- Format with clear paragraph breaks
+- Start directly with content (no meta-commentary)
+
+Write the chapter content now:"""
+
+        msg = UserMessage(text=prompt)
+        response = await chat.send_message(msg)
+        
+        return ContentGenerationResponse(content=response.strip())
+        
+    except Exception as e:
+        logger.error(f"Error generating content: {str(e)}")
+        raise HTTPException(500, f"Failed to generate content: {str(e)}")
+
+
+@api_router.post("/generate-cover", response_model=CoverGenerationResponse)
+async def generate_cover_image(request: CoverGenerationRequest):
+    """Generate cover image using Nano Banana (Gemini image generation)"""
+    try:
+        chat = LlmChat(
+            api_key=EMERGENT_LLM_KEY,
+            session_id=f"cover-{request.title[:20]}",
+            system_message="You are an expert book cover designer."
+        )
+        chat.with_model("gemini", "gemini-3-pro-image-preview").with_params(modalities=["image", "text"])
+        
+        # Build the prompt
+        base_prompt = f"""Create a professional, eye-catching ebook cover image.
+
+Title: {request.title}
+Subtitle: {request.subtitle}
+
+Design requirements:
+- Professional and modern design
+- Suitable for KDP ebook cover
+- Eye-catching and marketable
+- Clear focal point
+- High contrast for thumbnail readability
+- No text in the image (text will be added separately)"""
+
+        if request.custom_prompt:
+            base_prompt += f"\n\nAdditional style guidance: {request.custom_prompt}"
+        
+        msg = UserMessage(text=base_prompt)
+        text_response, images = await chat.send_message_multimodal_response(msg)
+        
+        if not images or len(images) == 0:
+            raise HTTPException(500, "No image generated")
+        
+        # Return the first generated image
+        image_data = images[0]
+        
+        return CoverGenerationResponse(
+            image_base64=image_data['data'],
+            mime_type=image_data.get('mime_type', 'image/png')
+        )
+        
+    except Exception as e:
+        logger.error(f"Error generating cover: {str(e)}")
+        raise HTTPException(500, f"Failed to generate cover: {str(e)}")
+
+
+# Health check endpoint
+@api_router.get("/health")
+async def health_check():
+    return {"status": "healthy", "service": "KDP Ebook Generator API"}
+
 
 # Include the router in the main app
 app.include_router(api_router)
@@ -76,14 +322,3 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
-# Configure logging
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
-)
-logger = logging.getLogger(__name__)
-
-@app.on_event("shutdown")
-async def shutdown_db_client():
-    client.close()
