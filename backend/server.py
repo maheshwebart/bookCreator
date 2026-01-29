@@ -69,9 +69,23 @@ class ContentExpansionResponse(BaseModel):
     original_length: int
     new_length: int
 
+class CoverGenerationRequest(BaseModel):
+    title: str
+    subtitle: str
+    custom_prompt: str = ""
+
 class CoverGenerationResponse(BaseModel):
     image_base64: str
     mime_type: str
+
+class CoverVariationsRequest(BaseModel):
+    title: str
+    subtitle: str
+    num_variations: int = 3
+    style_prompts: List[str] = []
+
+class CoverVariationsResponse(BaseModel):
+    variations: List[dict]
 
 
 # ===== AI Generation Endpoints =====
