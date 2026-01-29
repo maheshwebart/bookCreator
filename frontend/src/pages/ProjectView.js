@@ -4,6 +4,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { firestoreService } from '../services/firestoreService';
 import { aiService } from '../services/aiService';
 import { generateEPUB, generatePDF } from '../utils/epubGenerator';
+import { generateCoverSpecs } from '../utils/kdpExport';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
