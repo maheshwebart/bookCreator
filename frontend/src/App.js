@@ -5,6 +5,7 @@ import Login from './pages/Login';
 import Signup from './pages/Signup';
 import Dashboard from './pages/Dashboard';
 import CreateEbook from './pages/CreateEbook';
+import ProjectView from './pages/ProjectView';
 import './App.css';
 
 // Protected Route Component
@@ -40,6 +41,14 @@ function AppRoutes() {
         element={
           <ProtectedRoute>
             <CreateEbook />
+          </ProtectedRoute>
+        } 
+      />
+      <Route 
+        path="/project/:projectId" 
+        element={
+          <ProtectedRoute>
+            <ProjectView />
           </ProtectedRoute>
         } 
       />
