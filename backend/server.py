@@ -84,8 +84,16 @@ class CoverVariationsRequest(BaseModel):
     num_variations: int = 3
     style_prompts: List[str] = []
 
-class CoverVariationsResponse(BaseModel):
-    variations: List[dict]
+class BookFrameworkRequest(BaseModel):
+    topic: str
+    book_title: str
+
+class BookFrameworkResponse(BaseModel):
+    framework_name: str
+    framework_description: str
+    framework_steps: List[str]
+    introduction: str
+    conclusion: str
 
 
 # ===== AI Generation Endpoints =====
@@ -135,6 +143,111 @@ Example format:
         
         if len(variations) < 3:
             raise HTTPException(500, "Failed to generate sufficient topic variations")
+
+
+@api_router.post("/generate-framework", response_model=BookFrameworkResponse)
+async def generate_book_framework(request: BookFrameworkRequest):
+    """Generate an original proprietary framework for the book"""
+    try:
+        chat = LlmChat(
+            api_key=EMERGENT_LLM_KEY,
+            session_id=f"framework-{request.topic[:20]}",
+            system_message="You are an expert book consultant creating original, memorable frameworks for non-fiction books."
+        )
+        chat.with_model("openai", "gpt-4o-mini").with_params()
+        
+        prompt = f"""Create an ORIGINAL, PROPRIETARY framework for this book:
+
+Book Title: "{request.book_title}"
+Topic: "{request.topic}"
+
+Your task:
+1. Create a memorable, branded framework name (e.g., "The 5-Step Transformation Ladder", "The Habit Reset System", "The Success Blueprint Method")
+2. Write a 2-3 sentence description of what this framework does
+3. List 5-7 clear steps/components of the framework
+4. Write a compelling 300-word Introduction that:
+   - Hooks the reader with a relatable problem
+   - Promises transformation
+   - Introduces the framework
+   - Sets expectations
+5. Write a motivating 200-word Conclusion that:
+   - Recaps the transformation journey
+   - Reinforces the framework
+   - Provides next steps
+   - Inspires action
+
+Format your response EXACTLY as:
+FRAMEWORK_NAME: [Name Here]
+FRAMEWORK_DESCRIPTION: [Description Here]
+FRAMEWORK_STEPS:
+1. [Step One]
+2. [Step Two]
+3. [Step Three]
+...
+INTRODUCTION:
+[Introduction text here]
+CONCLUSION:
+[Conclusion text here]"""
+
+        msg = UserMessage(text=prompt)
+        response = await chat.send_message(msg)
+        
+        # Parse the response
+        lines = response.strip().split('\n')
+        framework_name = ""
+        framework_description = ""
+        framework_steps = []
+        introduction = ""
+        conclusion = ""
+        
+        current_section = None
+        current_text = []
+        
+        for line in lines:
+            if line.startswith("FRAMEWORK_NAME:"):
+                framework_name = line.replace("FRAMEWORK_NAME:", "").strip()
+            elif line.startswith("FRAMEWORK_DESCRIPTION:"):
+                framework_description = line.replace("FRAMEWORK_DESCRIPTION:", "").strip()
+                current_section = "description"
+                current_text = [framework_description] if framework_description else []
+            elif line.startswith("FRAMEWORK_STEPS:"):
+                if current_text and current_section == "description":
+                    framework_description = ' '.join(current_text)
+                current_section = "steps"
+                current_text = []
+            elif line.startswith("INTRODUCTION:"):
+                if current_section == "steps":
+                    framework_steps = [s.strip() for s in current_text if s.strip()]
+                current_section = "introduction"
+                current_text = []
+            elif line.startswith("CONCLUSION:"):
+                if current_section == "introduction":
+                    introduction = '\n'.join(current_text)
+                current_section = "conclusion"
+                current_text = []
+            else:
+                if current_section:
+                    current_text.append(line)
+        
+        # Capture conclusion
+        if current_section == "conclusion":
+            conclusion = '\n'.join(current_text)
+        
+        # Clean up framework steps
+        framework_steps = [step.lstrip('0123456789.-) ').strip() for step in framework_steps if step.strip()]
+        
+        return BookFrameworkResponse(
+            framework_name=framework_name or f"The {request.topic} System",
+            framework_description=framework_description or "A comprehensive framework for transformation",
+            framework_steps=framework_steps[:7] if framework_steps else ["Step 1", "Step 2", "Step 3"],
+            introduction=introduction.strip() or "Introduction placeholder",
+            conclusion=conclusion.strip() or "Conclusion placeholder"
+        )
+        
+    except Exception as e:
+        logger.error(f"Error generating framework: {str(e)}")
+        raise HTTPException(500, f"Failed to generate framework: {str(e)}")
+
             
         return TopicGenerationResponse(variations=variations[:5])
         
