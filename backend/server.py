@@ -143,6 +143,12 @@ Example format:
         
         if len(variations) < 3:
             raise HTTPException(500, "Failed to generate sufficient topic variations")
+            
+        return TopicGenerationResponse(variations=variations[:5])
+        
+    except Exception as e:
+        logger.error(f"Error generating topics: {str(e)}")
+        raise HTTPException(500, f"Failed to generate topics: {str(e)}")
 
 
 @api_router.post("/generate-framework", response_model=BookFrameworkResponse)
