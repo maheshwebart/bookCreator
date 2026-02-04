@@ -242,13 +242,15 @@ async def generate_chapter_content(request: ContentGenerationRequest):
         chat = LlmChat(
             api_key=EMERGENT_LLM_KEY,
             session_id=f"content-{request.chapter_title[:20]}",
-            system_message="You are an expert ebook author creating high-quality, engaging content."
+            system_message="""You are a professional non-fiction author with 10+ years of experience writing high-quality educational books for Amazon Kindle (KDP). 
+
+Write with a human expert voice - practical, engaging, and valuable. Avoid generic AI patterns like Wikipedia-style definitions or filler content."""
         )
         chat.with_model("openai", "gpt-4o-mini").with_params()
         
         subsections_text = '\n'.join([f"- {sub}" for sub in request.subsections])
         
-        prompt = f"""Write comprehensive content for an ebook chapter.
+        prompt = f"""Write a complete chapter for a professional non-fiction book.
 
 Book Topic: "{request.topic}"
 Chapter Title: "{request.chapter_title}"
@@ -256,16 +258,50 @@ Chapter Title: "{request.chapter_title}"
 Subsections to cover:
 {subsections_text}
 
-Requirements:
-- Write 800-1200 words of engaging, informative content
-- Cover each subsection thoroughly
-- Use clear, accessible language
-- Include practical examples or insights
-- Maintain a professional yet conversational tone
-- Format with clear paragraph breaks
-- Start directly with content (no meta-commentary)
+⚡ CRITICAL KDP-APPROVAL GUIDELINES:
 
-Write the chapter content now:"""
+1. CHAPTER STRUCTURE (MANDATORY):
+   • Opening: Brief real-life scenario or case example (2-3 paragraphs)
+   • Core Teaching: Practical insights on each subsection
+   • Original Framework: Reference a method like "The 5-Step System" or "The [Topic] Blueprint"
+   • Practical Tools: Include a checklist, template, or exercise
+   • Common Mistakes: What readers should avoid
+   • Chapter Summary: Key points recap
+   • Action Steps: 3 specific actions readers can take
+   • Reflection Questions: 2-3 questions for self-assessment
+
+2. WRITING STYLE:
+   ✓ Friendly, motivational mentor voice
+   ✓ Short paragraphs (2-4 sentences)
+   ✓ Specific examples, not generic statements
+   ✓ Real-world scenarios
+   ✓ Conversational but professional
+   
+   ✗ Avoid: "This is important because..."
+   ✗ Avoid: Wikipedia-style definitions
+   ✗ Avoid: Overly broad generalizations
+
+3. UNIQUE VALUE (KDP SAFETY):
+   • Every paragraph must add specific value
+   • Include practical frameworks or models
+   • Use real-world examples (modern, relatable)
+   • Add actionable takeaways
+   • Include exercises or templates
+
+4. LENGTH & DEPTH:
+   • Write 1000-1400 words of substantive content
+   • Each subsection should be fully developed
+   • Balance teaching with practical application
+   • Make it feel like expert guidance, not AI filler
+
+5. FORMATTING:
+   • Use clear paragraph breaks
+   • Organize with subheadings from the subsection list
+   • Include bullet points for lists
+   • Add bold text for key concepts (use **text** for bold)
+   • Start directly with content (no meta-commentary)
+
+Write the complete chapter now following ALL guidelines above:"""
 
         msg = UserMessage(text=prompt)
         response = await chat.send_message(msg)
