@@ -90,6 +90,20 @@ export const aiService = {
     }
   },
 
+  // Generate book framework
+  generateFramework: async (topic, bookTitle) => {
+    try {
+      const response = await axios.post(`${API}/generate-framework`, {
+        topic,
+        book_title: bookTitle
+      });
+      return response.data;
+    } catch (error) {
+      console.error('Error generating framework:', error);
+      throw error;
+    }
+  },
+
   // Generate multiple cover variations
   generateCoverVariations: async (title, subtitle, numVariations = 3, stylePrompts = []) => {
     try {
